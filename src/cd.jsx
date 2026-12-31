@@ -70,18 +70,29 @@ export const has3d = () => !!engine();
 
 const cl = x => x < 0 ? 0 : x > 1 ? 1 : x, out3 = x => 1 - (1 - cl(x)) ** 3, io = x => { x = cl(x); return x * x * (3 - 2 * x); }, TAU = Math.PI * 2;
 /* modos — launch: gira y toma velocidad · folder: sale dando una vuelta y descansa · burn: se quema · dice: ruleta */
-export function Cd({ art, color = '#ff3b30', mode, big, on, burn = 0, done, still }) {
-  const ref = useRef(), live = useRef({}); Object.assign(live.current, { big, on, burn, done, still }); const wake = useRef();
+export function Cd({ art, color = '#ff3b30', mode, big, grab, on, burn = 0, done, still }) {
+  const ref = useRef(), live = useRef({}); Object.assign(live.current, { big, grab, on, burn, done, still }); const wake = useRef();
   useEffect(() => { let ok = true; const L = live.current; L.wait = art ? print(art) : null; L.next = null; if (art) L.wait.then(v => { if (ok && v) { L.next = v; wake.current?.(); } }); else { L.next = plain(color); wake.current?.(); } return () => { ok = false; }; }, [art && (art.img || art.name + art.k + art.seed), color]);
-  useEffect(() => { wake.current?.(); }, [on, done, still, burn]);
+  useEffect(() => { wake.current?.(); }, [on, done, still, burn, grab?.held]);
   useEffect(() => {
-    const cv = ref.current, e = engine(), L = live.current; if (!e) return; let raf = 0, t0 = 0, T = 0, sp = 0, sv = 0, b = 0, ry = Math.PI, vy = 0, cur = plain(color), flip = null, over = false;
-    const size = () => { const n = Math.min(900, Math.round(cv.clientWidth * Math.max(1.6, Math.min(devicePixelRatio || 1, 2) * 1.35) * (L.big && T < 2.5 ? 2.1 : 1))); if (n && cv.width !== n) cv.width = cv.height = n; };
+    const cv = ref.current, e = engine(), L = live.current; if (!e) return; let last = Math.PI, raf = 0, t0 = 0, T = 0, sp = 0, sv = 0, b = 0, ry = Math.PI, vy = 0, cur = plain(color), flip = null, over = false, H = null, ax = .3;
+    const size = () => { const n = Math.min(900, Math.round(cv.clientWidth * Math.max(1.6, Math.min(devicePixelRatio || 1, 2) * 1.35) * (L.big && (T < 2.5 || H) ? 2.1 : 1))); if (n && cv.width !== n) cv.width = cv.height = n; };
     const frame = now => {
       raf = 0; const real = t0 ? (now - t0) / 1000 : 0, dt = Math.min(.05, real); t0 = now; T += Math.min(.3, real); size(); let rx = .3, rest = false, z = .7, bu = -1;
       if (L.still) { ry = mode === 'burn' || mode === 'folder' ? Math.PI + .34 : -.3; bu = mode === 'burn' && !L.done ? L.burn : -1; if (mode === 'burn' && L.done) ry = -.3; rest = true; }
       else if (mode === 'launch') { ry = Math.PI + .6 - TAU * 2 * (1 - out3(T / 1.1)) - 1.05 * io((T - .5) / 1.6) + (Math.PI + .13) * io((T - 1.95) / .75); rx = .42 - .16 * io((T - 1.8) / .8); sv = 1 + 17 * io((T - 2) / 1); }
-      else if (mode === 'folder') { const sw = Math.min(1, sv / 2); rx = .30 + .14 * (1 - io(T / 2)) + .16 * sw * Math.sin(sp * .45); ry = Math.PI + .34 - TAU * 2 * (1 - out3(T / 1)) - .95 * (1 - io((T - .55) / 1.35)) + .26 * sw * Math.sin(sp * .33); const to = L.on ? 4.5 : over ? 1.6 : 0; sv += (to + (T < 1.2 ? 2.5 : 0) - sv) * (1 - Math.exp(-dt * 2.4)); rest = T > 2.6 && !L.on && !over && sv < .03; }
+      else if (mode === 'folder') { const sw = Math.min(1, sv / 2); rx = .30 + .14 * (1 - io(T / 2)) + .16 * sw * Math.sin(sp * .45); ry = Math.PI + .34 - TAU * 2 * (1 - out3(T / 1)) - .95 * (1 - io((T - .55) / 1.35)) + .26 * sw * Math.sin(sp * .33); const to = L.on ? 4.5 : over ? 1.6 : 0; sv += (to + (T < 1.2 ? 2.5 : 0) - sv) * (1 - Math.exp(-dt * 2.4)); rest = T > 2.6 && !L.on && !over && sv < .03;
+        const G = L.grab; // en la mano: gira con el mouse y sigue con el impulso
+        if (G?.held) {
+          if (!H || H.home) H = { ry: H?.y ?? last, rx: H?.x ?? ax, vy: 5.5, vx: 0 };
+          if (G.down) { const a = G.dx * .0105, c = G.dy * .0105; G.dx = G.dy = 0; H.ry += a; H.rx += c; const k = Math.min(1, dt * 18); H.vy += ((dt ? a / dt : 0) - H.vy) * k; H.vx += ((dt ? c / dt : 0) - H.vx) * k; }
+          else { const k = Math.exp(-dt * 1.3); H.vy = .75 * (H.vy < 0 ? -1 : 1) * (1 - k) + H.vy * k; H.vx *= Math.exp(-dt * 2.2); H.ry += H.vy * dt; H.rx += H.vx * dt; const turn = Math.round(H.rx / TAU) * TAU + .3; if (Math.abs(H.vx) < .6) H.rx += (turn - H.rx) * (1 - Math.exp(-dt * 1.4)); }
+          H.y = H.ry; H.x = H.rx; ry = H.ry; rx = H.rx; rest = false;
+        } else if (H) { // de vuelta a su lugar, por el camino corto
+          if (!H.home) H.home = { t: T, ry: H.y, rx: H.x, to: Math.round((H.y - ry) / TAU) * TAU, tx: Math.round((H.x - rx) / TAU) * TAU };
+          const k = io((T - H.home.t) / .6); H.y = H.home.ry + (ry + H.home.to - H.home.ry) * k; H.x = H.home.rx + (rx + H.home.tx - H.home.rx) * k; if (k >= 1) H = null; else { ry = H.y; rx = H.x; } rest = false;
+        }
+        last = ry; ax = rx; }
       else if (mode === 'burn') { b += (L.burn - b) * (1 - Math.exp(-dt * 5)); if (L.done) { flip ??= T; b = 1; } const f = flip == null ? 0 : out3((T - flip) / .9); ry = Math.PI + .34 * Math.sin(T * 1.1) * (1 - f) + f * (Math.PI - .28); rx = .42 - .2 * f; sv = 9 * (1 - f) + 1.2 * f; bu = b; }
       else { // ruleta: cada vez que da la espalda cambia de disco, y frena de frente con el elegido
         if (!L.done) { vy = Math.max(7, 24 - T * 6); ry += vy * dt; flip = null; }

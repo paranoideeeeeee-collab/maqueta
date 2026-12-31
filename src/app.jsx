@@ -10,11 +10,11 @@ import { applyUpdate, cdOn, endLaunch, rootKey, mergeSongs, splitSong, dawsOf, b
 const DISC = ['var(--accent)', 'var(--on)'];
 const LOOSE = { id: 'none', name: 'Sueltas', links: [] };
 let trail = [];
-const go = (view, open = null, keep) => { const s = get(); if (!keep && (s.view !== view || s.open !== open)) trail = [...trail.slice(-30), { view: s.view, open: s.open }]; set({ view, open, sel: [], menu: null, panel: null, daw: null, status: null }); };
+const go = (view, open = null, keep) => { const s = get(); if (!keep && (s.view !== view || s.open !== open)) trail = [...trail.slice(-30), { view: s.view, open: s.open }]; set({ view, open, sel: [], menu: null, panel: null, daw: null, status: null, hold: false }); };
 // retroceso: un paso atrás, siempre lo de más arriba primero
 function back() {
   const s = get();
-  if (s.menu) return set({ menu: null }); if (s.launch) return endLaunch(false);
+  if (s.menu) return set({ menu: null }); if (s.launch) return endLaunch(false); if (s.hold) return set({ hold: false });
   if (s.sheet) { if (s.sheet.type !== 'import') set({ sheet: null }); return; }
   if (s.panel) return set({ panel: null, sel: [] }); if (s.sel.length) return set({ sel: [] });
   if (s.view === 'streak' && s.day) return set({ day: null });
@@ -69,7 +69,7 @@ function dragVal() { let v = 0; const f = new Set(); return { set: x => { v = x;
 const grabs = t => { const st = get(), row = t.closest('.row'); return !!row && (!!t.closest('.rc,.nm>:first-child') || (st.picking && st.sel.includes(row.dataset.key))); };
 function lasso(e) {
   const main = e.currentTarget, b = main.getBoundingClientRect();
-  if (e.button || e.pointerType === 'touch' || !main.querySelector('.row') || e.target.closest('button,input,textarea,[contenteditable],.front') || grabs(e.target) || e.clientX > b.x + main.clientWidth) return;
+  if (e.button || e.pointerType === 'touch' || !main.querySelector('.row') || e.target.closest('button,input,textarea,[contenteditable],.front,.slip') || get().hold || grabs(e.target) || e.clientX > b.x + main.clientWidth) return;
   const x0 = e.clientX, y0 = e.clientY + main.scrollTop, add = e.ctrlKey || e.metaKey || e.shiftKey, st0 = get(), keep = add && st0.picking ? st0.sel : []; let x = x0, y = e.clientY, box = null, raf = 0;
   const draw = () => {
     const y1 = Math.max(b.y, Math.min(b.bottom, y)) + main.scrollTop, L = Math.min(x0, x), R = Math.max(x0, x), T = Math.min(y0, y1), B = Math.max(y0, y1), t = Math.max(b.y, T - main.scrollTop), m = Math.min(b.bottom, B - main.scrollTop);
@@ -179,28 +179,43 @@ function Songs({ fav }) {
 }
 const Void = ({ icon }) => <motion.div className="void" initial={{ opacity: 0, scale: .8 }} animate={{ opacity: 1, scale: 1 }} transition={soft}><Icon n={icon} s={44} w={1} /></motion.div>;
 // el CD sube desde abajo en grande, gira y se guarda detrás de la portada
-function Entrance({ still, children }) {
-  const ref = useRef();
+function Entrance({ still, held, children }) {
+  const ref = useRef(), run = useRef(), first = useRef(true);
+  const spot = () => { const n = ref.current, al = n.parentElement, b = al.getBoundingClientRect(), k = b.width / al.offsetWidth, big = Math.min(2.45, innerHeight * .62 / al.offsetWidth) / k; return { n, end: al.offsetWidth * .34, big, k, b, x: (innerWidth / 2 - b.x - b.width / 2) / k, y: (innerHeight * .5 - b.y - b.height / 2) / k }; };
   useLayoutEffect(() => {
-    const n = ref.current, b = n.parentElement.getBoundingClientRect(), end = b.width * .34; if (still) { n.style.transform = `translateX(${end}px)`; return; }
-    const big = Math.min(2.45, innerHeight * .62 / b.width), x = innerWidth / 2 - b.x - b.width / 2, y = innerHeight * .5 - b.y - b.height / 2, low = innerHeight - b.y + b.width * big * .3;
-    const a = animate(n, { x: [x, x, x, end], y: [low, y, y - 6, 0], scale: [big * .8, big, big, 1] }, { duration: 2.3, times: [0, .32, .64, 1], ease: [[.16, 1, .3, 1], 'linear', [.7, 0, .16, 1]] }); return () => a.stop();
+    const { n, end, big, b, x, y } = spot(); if (still) { run.current = animate(n, { x: end, y: 0, scale: 1 }, { duration: 0 }); return; }
+    const low = innerHeight - b.y + b.width * big * .3;
+    run.current = animate(n, { x: [x, x, x, end], y: [low, y, y - 6, 0], scale: [big * .8, big, big, 1] }, { duration: 2.3, times: [0, .32, .64, 1], ease: [[.16, 1, .3, 1], 'linear', [.7, 0, .16, 1]] }); return () => run.current.stop();
   }, []);
-  return <div className="slip" ref={ref}>{children}</div>;
+  useEffect(() => {
+    if (first.current) { first.current = false; return; } run.current?.stop(); const { n, end, big, x, y } = spot();
+    run.current = held ? animate(n, { x, y, scale: big }, still ? { duration: 0 } : { type: 'spring', stiffness: 150, damping: 19 }) : animate(n, { x: end, y: 0, scale: 1 }, still ? { duration: 0 } : { duration: .62, ease: [.6, 0, .16, 1] });
+  }, [held]);
+  return <div className={'slip' + (held ? ' held' : '')} ref={ref}>{children}</div>;
+}
+// clic en el CD: sale a tu mano. Se gira arrastrando; un clic suelto lo guarda
+function useHold(top) {
+  const held = useS(s => s.hold), G = useRef({ held: false, down: false, dx: 0, dy: 0 }).current; G.held = held;
+  useEffect(() => { if (!held) return; const main = top.current.closest('main'), t0 = performance.now(); let far = 0, x = 0, y = 0; main.classList.add('holding');
+    const dn = e => { if (e.button) return; e.preventDefault(); G.down = true; far = 0; x = e.clientX; y = e.clientY; main.classList.add('grabbing'); }, mv = e => { if (!G.down) return; G.dx += e.clientX - x; G.dy += e.clientY - y; far += Math.abs(e.clientX - x) + Math.abs(e.clientY - y); x = e.clientX; y = e.clientY; };
+    const up = () => { if (!G.down) return; G.down = false; main.classList.remove('grabbing'); if (far < 6 && performance.now() - t0 > 250) { G.off = performance.now(); set({ hold: false }); } };
+    main.addEventListener('pointerdown', dn); addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    return () => { G.down = false; main.classList.remove('holding', 'grabbing'); main.removeEventListener('pointerdown', dn); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; }, [held]);
+  return [held, G];
 }
 // la cabecera se queda fija y se encoge al bajar: --k va de 0 a 1
 const shrink = m => { const h = m.querySelector('.fhead,.head'); if (!h) return; const t = parseFloat(getComputedStyle(h).getPropertyValue('--gone')) || 1; m.style.setProperty('--k', Math.min(1, m.scrollTop / t).toFixed(4)); m.classList.toggle('low', m.scrollTop > 2); };
 function useGone(ref) { useLayoutEffect(() => { const h = ref.current, f = () => { const t = h.querySelector('h1').offsetHeight, full = h.offsetHeight, keep = h.classList.contains('fhead') ? Math.max(100, t * .46 + 58) : 62; h.style.setProperty('--gone', Math.max(1, full - keep) + 'px'); shrink(h.closest('main')); }; const ro = new ResizeObserver(f); ro.observe(h); f(); return () => ro.disconnect(); }, []); }
 function FolderView({ id }) {
-  const top = useRef(); useGone(top);
+  const top = useRef(); useGone(top); const [held, G] = useHold(top);
   const st = useS(s => s), f = st.data.folders.find(q => q.id === id) || LOOSE, pool = grouped(st).get(id) || [], r = st.data.settings.radius * .4, sort = f.sort || (id === 'none' ? st.sort : 'recent'), vis = visible(st, pool);
   const list = useMemo(() => sorted(st.data, vis, sort), [st.data, st.songs, sort, st.showHidden, id]), c = folderCover(st, f), aud = list.filter(s => audioOf(st.data, s)), hrs = Math.round(list.reduce((a, s) => a + (s.versions[0].meta?.hours || 0), 0)), on = st.player?.on && list.some(s => s.key === st.player.key);
-  return <><div className="fhead" ref={top}><div className="album">{cdOn(st, 'folder') && <Entrance still={!st.data.settings.motion}>{has3d() ? <Cd mode="folder" big art={id === 'none' ? null : c} color={accentHex(st)} on={on} still={!st.data.settings.motion} /> : <Disc colors={colorsOf(c)} on={on} />}</Entrance>}
+  return <><div className="fhead" ref={top}><div className="album">{cdOn(st, 'folder') && <Entrance still={!st.data.settings.motion} held={held}>{has3d() ? <div className="hand" data-hold="" onClick={() => !held && !(performance.now() - G.off < 300) && set({ hold: true, menu: null, panel: null, sel: [] })}><Cd mode="folder" big grab={G} art={id === 'none' ? null : c} color={accentHex(st)} on={on} still={!st.data.settings.motion && !held} /></div> : <Disc colors={colorsOf(c)} on={on} />}</Entrance>}
       <motion.div layoutId={'f-' + f.id} className="front" style={{ borderRadius: r }} transition={soft} onContextMenu={e => folderMenu(e, f)}><Cover c={c} style={{ borderRadius: r }} />{id !== 'none' && <CoverTools kind="folder" id={id} seed={f.seed} />}</motion.div></div>
       <motion.div className={'ft' + (cdOn(st, 'folder') ? '' : ' nocd')} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ ...soft, delay: .08 }}><h1>{id === 'none' ? f.name : <Editable value={f.name} click edit={st.edit === id} onDone={() => set({ edit: null })} onSave={name => setFolder(id, { name })} />}</h1>
         <div className="fmeta"><span>{list.length} {list.length === 1 ? 'canción' : 'canciones'}{hrs > 1 ? ` · ${hrs} h` : ''}</span></div>
         <div className="tools"><Btn i="back" tip="Volver" k="Retroceso" side="bottom" onClick={() => go('folders')} />{aud.length > 0 && <Btn i={on ? 'pause' : 'play'} fill tip="Escuchar" side="bottom" onClick={() => on ? play(st.songs.find(s => s.key === st.player.key)) : play(aud[0], list)} />}<SortBtn manual value={sort} onPick={k => id === 'none' ? set({ sort: k }) : setFolder(id, { sort: k })} /><EyeBtn n={pool.length - visible({ ...st, showHidden: false }, pool).length} />{id !== 'none' && <Btn i="more" aria-label="Más" onClick={e => folderMenu(e, f, { anchor: e.currentTarget })} />}</div></motion.div></div>
-    {list.length ? <List songs={list} /> : <Void icon="songs" />}</>;
+    {held && <div className="hscrim" />}{list.length ? <List songs={list} /> : <Void icon="songs" />}</>;
 }
 
 // ───────── dock ─────────
@@ -358,7 +373,7 @@ function App() {
       if (s.sheet?.type === 'import') return;
       if (e.key === 'Backspace' && !M && !(typing && !['range', 'color'].includes(typing.type))) { e.preventDefault(); if (!e.repeat) back(); return; }
       if (M && K === 'k' || M && K === 'f') { e.preventDefault(); set({ sheet: s.sheet?.type === 'search' ? null : { type: 'search' }, menu: null }); } else if (M && K === 'o') { e.preventDefault(); addRoots(); } else if (M && K === 'a' && !typing && s.view !== 'folders' && s.view !== 'streak' && !s.sheet) { e.preventDefault(); set({ sel: curList.map(q => q.key), picking: true, panel: null }); } else if (M && K === 'n') { e.preventDefault(); addFolder(); } else if (M && K === 'r') { e.preventDefault(); surprise(); } else if (e.key === 'F5') { e.preventDefault(); rescan(true); }
-      else if (e.key === 'Escape') { if (typing && typing.tagName === 'TEXTAREA') return typing.blur(); if (s.launch) endLaunch(false); else if (s.sheet) set({ sheet: null }); else if (s.panel) set({ panel: null, sel: [] }); else if (s.sel.length) set({ sel: [] }); else if (s.view === 'folder') go('folders'); }
+      else if (e.key === 'Escape') { if (typing && typing.tagName === 'TEXTAREA') return typing.blur(); if (s.launch) endLaunch(false); else if (s.hold) set({ hold: false }); else if (s.sheet) set({ sheet: null }); else if (s.panel) set({ panel: null, sel: [] }); else if (s.sel.length) set({ sel: [] }); else if (s.view === 'folder') go('folders'); }
       else if (typing || s.sheet) return; else if (e.key === 'F2' && (s.panel?.key || s.sel[0])) set({ edit: s.panel?.key || s.sel[0] }); else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { const x = s.songs.find(q => q.key === (s.panel?.key || s.player?.key)); if (x) { e.preventDefault(); play(x); } } else if (e.key === 'Delete' && s.sel.length) hideSongs(s.sel, true); };
     const mb = e => { if (e.button === 3) { e.preventDefault(); back(); } };
     addEventListener('keydown', k); addEventListener('mouseup', mb); return () => { removeEventListener('keydown', k); removeEventListener('mouseup', mb); };

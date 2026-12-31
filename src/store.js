@@ -3,7 +3,7 @@ import { artKind } from './art.jsx';
 export const api = window.api;
 export const SETTINGS = { theme: 'auto', tone: 'niebla', accent: '#FF3B30', card: 196, zoom: 1, radius: 16, font: 'onest', motion: true, minimize: false, group: true, track: true, cds: true, cd: {}, goal: 30, per: 'day', backup: null, apps: {} };
 const EMPTY = { v: 1, roots: [], folders: [], songs: {}, log: {}, backed: {}, merged: {}, settings: SETTINGS };
-let S = { ready: false, data: EMPTY, songs: [], covers: {}, missing: [], scanning: false, platform: 'win32', view: 'folders', open: null, sel: [], picking: false, panel: null, sheet: null, toast: null, menu: null, launch: null, live: null, copying: null, copied: false, day: null, showHidden: false, daw: null, status: null, sort: 'recent', edit: null, drag: null, player: null };
+let S = { ready: false, data: EMPTY, songs: [], covers: {}, missing: [], scanning: false, platform: 'win32', view: 'folders', open: null, sel: [], picking: false, panel: null, sheet: null, toast: null, menu: null, launch: null, live: null, copying: null, copied: false, hold: false, day: null, showHidden: false, daw: null, status: null, sort: 'recent', edit: null, drag: null, player: null };
 const subs = new Set();
 export const get = () => S;
 // S.raw = lo que hay en el disco; S.songs = lo mismo con las uniones que hiciste a mano
