@@ -1,0 +1,4 @@
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
+const api = { save: d => ipcRenderer.invoke('save', d), saveSync: d => ipcRenderer.sendSync('saveSync', d), onUpdate: f => ipcRenderer.on('update', (_e, m) => f(m)), onTick: f => ipcRenderer.on('tick', (_e, m) => f(m)), onCopy: f => ipcRenderer.on('copying', (_e, m) => f(m)), onMeta: f => ipcRenderer.on('meta', (_e, m) => f(m)), pathOf: f => webUtils.getPathForFile(f), zoom: z => webFrame.setZoomFactor(z) };
+for (const n of ['load', 'scan', 'pickFolders', 'onlyDirs', 'importImage', 'pickImage', 'pickAudio', 'pickApp', 'launch', 'reveal', 'copy', 'win', 'pickBackup', 'backup', 'stopBackup', 'openBackup', 'autostart', 'checkUpdate', 'applyUpdate']) api[n] = (...a) => ipcRenderer.invoke(n, ...a);
+contextBridge.exposeInMainWorld('api', api);

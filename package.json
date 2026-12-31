@@ -1,0 +1,65 @@
+{
+  "name": "maqueta",
+  "productName": "Maqueta",
+  "version": "1.5.0",
+  "description": "Tus proyectos musicales, en un solo lugar",
+  "author": "Maqueta",
+  "private": true,
+  "main": "electron/boot.js",
+  "scripts": {
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder --win dir"
+  },
+  "devDependencies": {
+    "@fontsource-variable/martian-mono": "^6.0.2",
+    "@fontsource-variable/onest": "^6.0.1",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource-variable/unbounded": "^6.0.1",
+    "@hugeicons/core-free-icons": "^4.5.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
+  },
+  "build": {
+    "appId": "app.maqueta.hub",
+    "productName": "Maqueta",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "icon": "build/icon.png",
+    "win": {
+      "target": [
+        "dir"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.music",
+      "identity": null
+    },
+    "publish": null,
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}
