@@ -2,17 +2,28 @@ import { useSyncExternalStore } from 'react';
 import { artKind } from './art.jsx';
 export const api = window.api;
 export const SETTINGS = { theme: 'auto', tone: 'niebla', accent: '#FF3B30', card: 196, zoom: 1, radius: 16, font: 'onest', motion: true, minimize: false, group: true, track: true, cds: true, cd: {}, goal: 30, per: 'day', backup: null, apps: {} };
-const EMPTY = { v: 1, roots: [], folders: [], songs: {}, log: {}, backed: {}, merged: {}, settings: SETTINGS };
+const EMPTY = { v: 1, roots: [], folders: [], songs: {}, log: {}, backed: {}, merged: {}, current: {}, settings: SETTINGS };
 let S = { ready: false, data: EMPTY, songs: [], covers: {}, missing: [], scanning: false, platform: 'win32', view: 'folders', open: null, sel: [], picking: false, panel: null, sheet: null, toast: null, menu: null, launch: null, live: null, copying: null, copied: false, hold: false, day: null, showHidden: false, daw: null, status: null, sort: 'recent', edit: null, drag: null, player: null };
 const subs = new Set();
 export const get = () => S;
 // S.raw = lo que hay en el disco; S.songs = lo mismo con las uniones que hiciste a mano
 export const set = p => {
   const q = typeof p === 'function' ? p(S) : p, n = { ...S, ...q }; if (q.songs) n.raw = q.songs;
-  if (q.songs || n.data.merged !== S.data.merged) n.songs = combine(n.raw || [], n.data.merged);
+  if (q.songs || n.data.merged !== S.data.merged || n.data.current !== S.data.current) n.songs = chosen(combine(n.raw || [], n.data.merged), n.data.current);
   S = n; subs.forEach(f => f());
 };
 export const rootKey = (merged, k) => { for (let i = 0; merged?.[k] && i < 20; i++) k = merged[k]; return k; };
+// la versión marcada como actual va primero: es la que se abre y de donde salen BPM, plugins y audio
+const flat = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+function chosen(songs, current) {
+  if (!current || !Object.keys(current).length) return songs;
+  return songs.map(s => {
+    const v = current[s.key] && s.versions.find(x => x.path === current[s.key]); if (!v) return s;
+    const n = flat(v.name), hit = a => n && flat(a.name).startsWith(n), from = v.from && S.raw?.find(x => x.key === v.from);
+    return { ...s, pinned: v.path, base: from?.base || s.base, daw: v.daw || s.daw, versions: [v, ...s.versions.filter(x => x !== v)], audio: [...s.audio.filter(hit), ...s.audio.filter(a => !hit(a))] };
+  });
+}
+export const pinVersion = (key, path) => mut(d => { const current = { ...d.current }; if (path) current[key] = path; else delete current[key]; return { ...d, current }; });
 function combine(raw, merged) {
   if (!merged || !Object.keys(merged).length) return raw; const g = new Map();
   for (const s of raw) { const k = rootKey(merged, s.key); if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
@@ -133,7 +144,7 @@ function relink(r) { // si moviste un proyecto de lugar, conserva su nombre, por
   const orphans = [...new Set([...Object.keys(d.songs), ...Object.entries(d.merged).flat()])].filter(k => !live.has(k) && d.roots.some(x => k.toLowerCase().startsWith(x.toLowerCase())) && !r.missing.some(m => k.startsWith(m)));
   if (!orphans.length) return; const songs = { ...d.songs }; let n = 0;
   const now = {}, taken = new Set(); for (const s of r.songs) if (!songs[s.key] && !d.merged[s.key]) { const m = orphans.filter(o => !taken.has(o) && tail(o) === tail(s.key)); if (m.length === 1 && r.songs.filter(x => tail(x.key) === tail(s.key)).length === 1) { if (songs[m[0]]) { songs[s.key] = songs[m[0]]; delete songs[m[0]]; } now[m[0]] = s.key; taken.add(m[0]); n++; } }
-  if (n) { const re = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [now[k] || k, v])); mut(x => ({ ...x, songs, merged: Object.fromEntries(Object.entries(x.merged).map(([k, v]) => [now[k] || k, now[v] || v])), backed: re(x.backed), log: Object.fromEntries(Object.entries(x.log).map(([k, v]) => [k, re(v)])) })); }
+  if (n) { const re = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [now[k] || k, v])); mut(x => ({ ...x, songs, merged: Object.fromEntries(Object.entries(x.merged).map(([k, v]) => [now[k] || k, now[v] || v])), current: Object.fromEntries(Object.entries(x.current).map(([k, v]) => { const to = now[k] || k; return [to, r.songs.find(q => rootKey(x.merged, q.key) === k || q.key === to)?.versions.find(q => tail(q.path) === tail(v))?.path || v]; })), backed: re(x.backed), log: Object.fromEntries(Object.entries(x.log).map(([k, v]) => [k, re(v)])) })); }
 }
 export const tailName = p => p.split(/[\\/]/).filter(Boolean).pop() || p;
 export async function addRoots(paths) {
